@@ -1,0 +1,1554 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreqFlow Studio — Interactive Frequency Line Synthesizer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#151e32',
+              900: '#0f172a',
+              950: '#090d16',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom subtle scrollbars and range sliders */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #1e293b;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      height: 16px;
+      width: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      margin-top: -5px;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+      transition: transform 0.1s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    canvas {
+      touch-action: none;
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans antialiased overflow-x-hidden">
+
+  <!-- Top Transport & Action Toolbar -->
+  <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 px-4 py-3 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12c2-6 4-6 6 0s4 6 6 0 4-6 6 0" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-white leading-tight">FreqFlow <span class="text-cyan-400 font-medium">Studio</span></h1>
+          <p class="text-[11px] text-slate-400 hidden sm:block">Drag points up/down for pitch, left/right for timing</p>
+        </div>
+      </div>
+
+      <!-- Playback Controls -->
+      <div class="flex items-center gap-2 bg-slate-950/80 p-1.5 rounded-xl border border-slate-800">
+        <button id="btn-play" class="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition shadow-md shadow-emerald-500/20 active:scale-95">
+          <svg id="icon-play" class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <span id="text-play">Play</span>
+        </button>
+
+        <button id="btn-stop" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition active:scale-95" title="Stop & Reset">
+          <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+        </button>
+
+        <button id="btn-loop" class="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition border border-transparent" title="Toggle Loop">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span class="hidden md:inline">Loop</span>
+        </button>
+      </div>
+
+      <!-- Duration & Master Volume -->
+      <div class="flex items-center gap-4 bg-slate-950/60 px-3 py-1.5 rounded-xl border border-slate-800/80">
+        <div class="flex items-center gap-2">
+          <label for="input-duration" class="text-xs text-slate-400 font-medium">Duration</label>
+          <input id="input-duration" type="number" min="1" max="15" step="0.5" value="4.0" class="w-16 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-500 text-center" />
+          <span class="text-xs text-slate-500">s</span>
+        </div>
+
+        <div class="h-5 w-px bg-slate-800"></div>
+
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+          </svg>
+          <input id="master-volume" type="range" min="0" max="1" step="0.01" value="0.75" class="w-20 sm:w-24" title="Master Volume" />
+        </div>
+      </div>
+
+      <!-- Line Actions & Export -->
+      <div class="flex items-center gap-2">
+        <button id="btn-add-line" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-semibold transition active:scale-95">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          <span>Add Line</span>
+        </button>
+
+        <button id="btn-remove-line" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/25 text-xs font-semibold transition active:scale-95">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+          <span class="hidden sm:inline">Remove Line</span>
+        </button>
+
+        <button id="btn-download-wav" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition shadow-lg shadow-indigo-600/25 active:scale-95">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <span>Download WAV</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 flex flex-col lg:flex-row gap-4">
+    
+    <!-- Left / Center: Interactive Frequency Canvas & Oscilloscope -->
+    <div class="flex-1 flex flex-col gap-3 min-w-0">
+      
+      <!-- Quick Help & Presets Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/70 border border-slate-800 rounded-xl px-3 py-2">
+        <div class="flex items-center gap-2 text-xs text-slate-400">
+          <span class="inline-block w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+          <span><strong class="text-slate-200">Click</strong> line to add point • <strong class="text-slate-200">Drag</strong> point to shape pitch & speed • <strong class="text-slate-200">Double-click</strong> point to delete</span>
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto">
+          <span class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mr-1">Presets:</span>
+          <button data-preset="harmony" class="preset-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition">Harmony Glide</button>
+          <button data-preset="scifi" class="preset-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition">Sci-Fi UFO</button>
+          <button data-preset="siren" class="preset-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition">Pulse Siren</button>
+          <button data-preset="bassdrop" class="preset-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition">Bass Drop</button>
+        </div>
+      </div>
+
+      <!-- Main Frequency Timeline Editor Container -->
+      <div id="canvas-wrapper" class="relative flex-1 min-h-[360px] sm:min-h-[440px] bg-slate-900 rounded-2xl border border-slate-800 shadow-2xl overflow-hidden">
+        <canvas id="freq-canvas" class="w-full h-full block cursor-crosshair"></canvas>
+        
+        <!-- Floating Node Tooltip -->
+        <div id="node-tooltip" class="pointer-events-none hidden absolute z-20 px-2.5 py-1.5 rounded-lg bg-slate-950/95 border border-slate-700 shadow-xl text-xs font-mono text-slate-100 whitespace-nowrap">
+          <div id="tooltip-freq" class="text-cyan-400 font-semibold">440.0 Hz (A4)</div>
+          <div id="tooltip-time" class="text-slate-400 text-[11px]">Time: 1.25s</div>
+        </div>
+
+        <!-- Scrubbing / Time Indicator Badge -->
+        <div class="absolute bottom-3 right-3 pointer-events-none bg-slate-950/80 backdrop-blur border border-slate-800 px-2.5 py-1 rounded-lg text-xs font-mono text-slate-300">
+          <span id="time-display">0.00s</span> / <span id="total-time-display">4.00s</span>
+        </div>
+      </div>
+
+      <!-- Real-time Oscilloscope Bar -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 flex items-center gap-3">
+        <div class="flex flex-col justify-center min-w-[90px]">
+          <span class="text-[10px] uppercase tracking-wider font-semibold text-slate-500">Live Output</span>
+          <span id="audio-status" class="text-xs font-mono text-slate-400">Ready</span>
+        </div>
+        <div class="flex-1 h-12 bg-slate-950 rounded-lg border border-slate-800/80 overflow-hidden">
+          <canvas id="scope-canvas" class="w-full h-full block"></canvas>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right: Line Layers & Selected Line Inspector -->
+    <aside class="w-full lg:w-80 flex flex-col gap-4 shrink-0">
+      
+      <!-- Frequency Lines List (Tracks) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Frequency Lines (<span id="line-count">2</span>)</h2>
+          <button id="btn-clear-all" class="text-[11px] text-slate-500 hover:text-rose-400 transition">Reset</button>
+        </div>
+        
+        <div id="lines-list" class="flex flex-col gap-2 max-h-52 overflow-y-auto pr-1">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </div>
+
+      <!-- Selected Line Inspector -->
+      <div id="inspector-panel" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col gap-4">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div class="flex items-center gap-2">
+            <span id="inspector-color-dot" class="w-3.5 h-3.5 rounded-full bg-cyan-400 shadow"></span>
+            <h2 id="inspector-title" class="text-sm font-bold text-white">Line 1 Settings</h2>
+          </div>
+          <span id="inspector-node-count" class="text-xs font-mono text-slate-400 bg-slate-800 px-2 py-0.5 rounded-md">4 pts</span>
+        </div>
+
+        <!-- Waveform Selector -->
+        <div class="flex flex-col gap-1.5">
+          <label class="text-xs font-medium text-slate-400">Oscillator Waveform</label>
+          <div class="grid grid-cols-2 gap-2" id="waveform-selector">
+            <button data-wave="sine" class="wave-btn flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs font-medium transition">
+              <span>∿</span> Sine
+            </button>
+            <button data-wave="triangle" class="wave-btn flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs font-medium transition">
+              <span>⋀</span> Triangle
+            </button>
+            <button data-wave="sawtooth" class="wave-btn flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs font-medium transition">
+              <span>⊿</span> Sawtooth
+            </button>
+            <button data-wave="square" class="wave-btn flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs font-medium transition">
+              <span>⊓</span> Square
+            </button>
+          </div>
+        </div>
+
+        <!-- Glide / Interpolation Mode -->
+        <div class="flex flex-col gap-1.5">
+          <label class="text-xs font-medium text-slate-400">Frequency Glide Curve</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="interp-exponential" class="py-1.5 px-3 rounded-xl border text-xs font-medium transition">
+              Smooth (Musical)
+            </button>
+            <button id="interp-linear" class="py-1.5 px-3 rounded-xl border text-xs font-medium transition">
+              Linear Sweep
+            </button>
+          </div>
+        </div>
+
+        <!-- Line Volume -->
+        <div class="flex flex-col gap-1.5">
+          <div class="flex justify-between text-xs">
+            <label for="line-volume" class="font-medium text-slate-400">Line Volume</label>
+            <span id="line-volume-val" class="font-mono text-cyan-400">80%</span>
+          </div>
+          <input id="line-volume" type="range" min="0" max="1" step="0.01" value="0.8" class="w-full" />
+        </div>
+
+        <!-- Quick Pitch Shift Actions -->
+        <div class="flex flex-col gap-1.5 pt-1 border-t border-slate-800/80">
+          <label class="text-xs font-medium text-slate-400">Quick Shift Selected Line</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-octave-up" class="py-1.5 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 font-medium transition">
+              +1 Octave (Higher)
+            </button>
+            <button id="btn-octave-down" class="py-1.5 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 font-medium transition">
+              -1 Octave (Lower)
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300 bg-slate-800 border border-slate-700 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium flex items-center gap-2">
+    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+    <span id="toast-msg">WAV file downloaded!</span>
+  </div>
+
+  <script>
+    /**
+     * FreqFlow Studio — Interactive Web Audio API Frequency Line Synthesizer
+     * Architecture:
+     * 1. State Management: Holds duration, playback state, and an array of FrequencyLine objects.
+     *    Each FrequencyLine contains { id, name, color, waveform, volume, muted, solo, interpolation, points: [{time, freq}] }.
+     * 2. Coordinate Mapping: Time maps linearly across X; Frequency maps logarithmically across Y (50Hz - 4000Hz).
+     * 3. Interactive Canvas: Handles mouse/touch hit-testing for control points and line segments, smooth dragging,
+     *    adding points by clicking on a line, and deleting points via double-click or right-click.
+     * 4. Real-time & Offline Web Audio Engine: Schedules OscillatorNodes with exponential/linear frequency ramps
+     *    and smooth gain envelopes, routes through an AnalyserNode for oscilloscope rendering, and renders
+     *    OfflineAudioContext buffers to 16-bit PCM WAV files for download.
+     */
+
+    // --- Constants & Color Palette ---
+    const MIN_FREQ = 50;
+    const MAX_FREQ = 4000;
+    const LOG_MIN = Math.log(MIN_FREQ);
+    const LOG_MAX = Math.log(MAX_FREQ);
+
+    const LINE_COLORS = [
+      { hex: '#22d3ee', glow: 'rgba(34, 211, 238, 0.45)', name: 'Cyan' },
+      { hex: '#f472b6', glow: 'rgba(244, 114, 182, 0.45)', name: 'Pink' },
+      { hex: '#a78bfa', glow: 'rgba(167, 139, 250, 0.45)', name: 'Violet' },
+      { hex: '#34d399', glow: 'rgba(52, 211, 153, 0.45)', name: 'Emerald' },
+      { hex: '#fbbf24', glow: 'rgba(251, 191, 36, 0.45)', name: 'Amber' },
+      { hex: '#fb7185', glow: 'rgba(251, 113, 133, 0.45)', name: 'Rose' }
+    ];
+
+    const PADDING = { top: 24, right: 24, bottom: 32, left: 56 };
+
+    // --- Application State ---
+    const state = {
+      duration: 4.0,
+      masterVolume: 0.75,
+      isPlaying: false,
+      isLooping: false,
+      playheadTime: 0,
+      selectedLineId: null,
+      lines: [],
+      nextLineNumber: 1,
+      // Interaction state
+      draggingPoint: null, // { lineId, pointIndex }
+      hoveredPoint: null,  // { lineId, pointIndex }
+      hoveredLineId: null
+    };
+
+    // --- Web Audio API Variables ---
+    let audioCtx = null;
+    let analyser = null;
+    let masterGainNode = null;
+    let activeNodes = [];
+    let playbackStartTime = 0;
+    let animFrameId = null;
+
+    // --- DOM Elements ---
+    const freqCanvas = document.getElementById('freq-canvas');
+    const freqCtx = freqCanvas.getContext('2d');
+    const canvasWrapper = document.getElementById('canvas-wrapper');
+    const scopeCanvas = document.getElementById('scope-canvas');
+    const scopeCtx = scopeCanvas.getContext('2d');
+
+    const btnPlay = document.getElementById('btn-play');
+    const textPlay = document.getElementById('text-play');
+    const iconPlay = document.getElementById('icon-play');
+    const btnStop = document.getElementById('btn-stop');
+    const btnLoop = document.getElementById('btn-loop');
+    const inputDuration = document.getElementById('input-duration');
+    const masterVolumeSlider = document.getElementById('master-volume');
+    const btnAddLine = document.getElementById('btn-add-line');
+    const btnRemoveLine = document.getElementById('btn-remove-line');
+    const btnDownloadWav = document.getElementById('btn-download-wav');
+    const btnClearAll = document.getElementById('btn-clear-all');
+
+    const linesListEl = document.getElementById('lines-list');
+    const lineCountEl = document.getElementById('line-count');
+    const timeDisplayEl = document.getElementById('time-display');
+    const totalTimeDisplayEl = document.getElementById('total-time-display');
+    const audioStatusEl = document.getElementById('audio-status');
+
+    // Tooltip
+    const tooltipEl = document.getElementById('node-tooltip');
+    const tooltipFreqEl = document.getElementById('tooltip-freq');
+    const tooltipTimeEl = document.getElementById('tooltip-time');
+
+    // Inspector Elements
+    const inspectorPanel = document.getElementById('inspector-panel');
+    const inspectorTitle = document.getElementById('inspector-title');
+    const inspectorColorDot = document.getElementById('inspector-color-dot');
+    const inspectorNodeCount = document.getElementById('inspector-node-count');
+    const lineVolumeSlider = document.getElementById('line-volume');
+    const lineVolumeVal = document.getElementById('line-volume-val');
+    const btnInterpExp = document.getElementById('interp-exponential');
+    const btnInterpLin = document.getElementById('interp-linear');
+    const btnOctaveUp = document.getElementById('btn-octave-up');
+    const btnOctaveDown = document.getElementById('btn-octave-down');
+
+    // --- Coordinate & Music Helper Functions ---
+    function freqToNoteName(freq) {
+      const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+      const midi = Math.round(12 * Math.log2(freq / 440) + 69);
+      const note = noteNames[((midi % 12) + 12) % 12];
+      const octave = Math.floor(midi / 12) - 1;
+      return `${note}${octave}`;
+    }
+
+    function timeToX(time, width) {
+      const plotW = width - PADDING.left - PADDING.right;
+      return PADDING.left + (time / state.duration) * plotW;
+    }
+
+    function xToTime(x, width) {
+      const plotW = width - PADDING.left - PADDING.right;
+      const t = ((x - PADDING.left) / plotW) * state.duration;
+      return Math.max(0, Math.min(state.duration, t));
+    }
+
+    function freqToY(freq, height) {
+      const plotH = height - PADDING.top - PADDING.bottom;
+      const clamped = Math.max(MIN_FREQ, Math.min(MAX_FREQ, freq));
+      const norm = (Math.log(clamped) - LOG_MIN) / (LOG_MAX - LOG_MIN);
+      return PADDING.top + (1 - norm) * plotH;
+    }
+
+    function yToFreq(y, height) {
+      const plotH = height - PADDING.top - PADDING.bottom;
+      const norm = 1 - Math.max(0, Math.min(1, (y - PADDING.top) / plotH));
+      return Math.exp(LOG_MIN + norm * (LOG_MAX - LOG_MIN));
+    }
+
+    function getSelectedLine() {
+      return state.lines.find(l => l.id === state.selectedLineId) || null;
+    }
+
+    // --- Line Management ---
+    function createLine(options = {}) {
+      const colorObj = LINE_COLORS[(state.nextLineNumber - 1) % LINE_COLORS.length];
+      const id = 'line-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5);
+      const dur = state.duration;
+
+      const defaultPoints = options.points || [
+        { time: 0, freq: 220 + (state.lines.length * 110) },
+        { time: dur * 0.35, freq: 440 + (state.lines.length * 110) },
+        { time: dur * 0.7, freq: 330 + (state.lines.length * 90) },
+        { time: dur, freq: 523.25 }
+      ];
+
+      // Ensure points are sorted by time
+      defaultPoints.sort((a, b) => a.time - b.time);
+
+      const line = {
+        id,
+        name: options.name || `Line ${state.nextLineNumber}`,
+        color: options.color || colorObj,
+        waveform: options.waveform || 'sine',
+        volume: options.volume !== undefined ? options.volume : 0.75,
+        muted: false,
+        solo: false,
+        interpolation: options.interpolation || 'exponential',
+        points: defaultPoints
+      };
+
+      state.nextLineNumber++;
+      state.lines.push(line);
+      state.selectedLineId = id;
+      updateUI();
+      drawCanvas();
+      return line;
+    }
+
+    function removeSelectedLine() {
+      if (state.lines.length <= 1) {
+        showToast('At least one frequency line is required.');
+        return;
+      }
+      const idx = state.lines.findIndex(l => l.id === state.selectedLineId);
+      if (idx !== -1) {
+        state.lines.splice(idx, 1);
+        state.selectedLineId = state.lines[Math.max(0, idx - 1)].id;
+        if (state.isPlaying) {
+          stopAudio();
+          playAudio();
+        }
+        updateUI();
+        drawCanvas();
+      }
+    }
+
+    function loadPreset(presetName) {
+      stopAudio();
+      state.lines = [];
+      state.nextLineNumber = 1;
+
+      if (presetName === 'harmony') {
+        state.duration = 4.0;
+        inputDuration.value = '4.0';
+        createLine({
+          name: 'Lead Melody',
+          waveform: 'sine',
+          volume: 0.8,
+          interpolation: 'exponential',
+          points: [
+            { time: 0.0, freq: 261.63 },
+            { time: 1.0, freq: 392.00 },
+            { time: 2.2, freq: 329.63 },
+            { time: 3.2, freq: 523.25 },
+            { time: 4.0, freq: 523.25 }
+          ]
+        });
+        createLine({
+          name: 'Warm Harmony',
+          waveform: 'triangle',
+          volume: 0.65,
+          interpolation: 'exponential',
+          points: [
+            { time: 0.0, freq: 130.81 },
+            { time: 1.4, freq: 196.00 },
+            { time: 2.8, freq: 164.81 },
+            { time: 4.0, freq: 261.63 }
+          ]
+        });
+      } else if (presetName === 'scifi') {
+        state.duration = 3.5;
+        inputDuration.value = '3.5';
+        createLine({
+          name: 'UFO Theremin',
+          waveform: 'sine',
+          volume: 0.85,
+          interpolation: 'exponential',
+          points: [
+            { time: 0.0, freq: 320 },
+            { time: 0.4, freq: 980 },
+            { time: 0.8, freq: 420 },
+            { time: 1.2, freq: 1250 },
+            { time: 1.8, freq: 500 },
+            { time: 2.5, freq: 1800 },
+            { time: 3.5, freq: 220 }
+          ]
+        });
+        createLine({
+          name: 'Sub Pulse',
+          waveform: 'triangle',
+          volume: 0.6,
+          interpolation: 'linear',
+          points: [
+            { time: 0.0, freq: 90 },
+            { time: 1.75, freq: 180 },
+            { time: 3.5, freq: 65 }
+          ]
+        });
+      } else if (presetName === 'siren') {
+        state.duration = 4.0;
+        inputDuration.value = '4.0';
+        createLine({
+          name: 'Alert Sweep',
+          waveform: 'sawtooth',
+          volume: 0.55,
+          interpolation: 'linear',
+          points: [
+            { time: 0.0, freq: 440 },
+            { time: 0.8, freq: 1150 },
+            { time: 1.6, freq: 440 },
+            { time: 2.4, freq: 1150 },
+            { time: 3.2, freq: 440 },
+            { time: 4.0, freq: 1150 }
+          ]
+        });
+      } else if (presetName === 'bassdrop') {
+        state.duration = 3.0;
+        inputDuration.value = '3.0';
+        createLine({
+          name: 'Sub Drop',
+          waveform: 'sine',
+          volume: 0.95,
+          interpolation: 'exponential',
+          points: [
+            { time: 0.0, freq: 880 },
+            { time: 0.45, freq: 220 },
+            { time: 1.4, freq: 85 },
+            { time: 3.0, freq: 52 }
+          ]
+        });
+        createLine({
+          name: 'Riser Fizz',
+          waveform: 'sawtooth',
+          volume: 0.4,
+          interpolation: 'exponential',
+          points: [
+            { time: 0.0, freq: 140 },
+            { time: 0.45, freq: 1400 },
+            { time: 0.5, freq: 60 },
+            { time: 3.0, freq: 55 }
+          ]
+        });
+      }
+
+      totalTimeDisplayEl.textContent = state.duration.toFixed(2) + 's';
+      state.selectedLineId = state.lines[0].id;
+      updateUI();
+      drawCanvas();
+    }
+
+    // --- UI Synchronization ---
+    function updateUI() {
+      lineCountEl.textContent = state.lines.length;
+      totalTimeDisplayEl.textContent = state.duration.toFixed(2) + 's';
+
+      // Render Lines List
+      linesListEl.innerHTML = '';
+      state.lines.forEach(line => {
+        const isSelected = line.id === state.selectedLineId;
+        const item = document.createElement('div');
+        item.className = `flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition ${
+          isSelected
+            ? 'bg-slate-800/90 border-slate-600 shadow-md'
+            : 'bg-slate-950/60 border-slate-800/80 hover:bg-slate-800/40'
+        }`;
+
+        item.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0 flex-1">
+            <span class="w-3 h-3 rounded-full shrink-0" style="background:${line.color.hex}; box-shadow: 0 0 8px ${line.color.hex}"></span>
+            <div class="truncate">
+              <div class="text-xs font-semibold text-slate-100 truncate">${line.name}</div>
+              <div class="text-[10px] text-slate-400 capitalize font-mono">${line.waveform} • ${line.points.length} pts</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0 ml-2">
+            <button class="mute-btn px-2 py-1 rounded-md text-[10px] font-bold transition ${
+              line.muted ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+            }" title="Mute Line">M</button>
+            <button class="solo-btn px-2 py-1 rounded-md text-[10px] font-bold transition ${
+              line.solo ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+            }" title="Solo Line">S</button>
+          </div>
+        `;
+
+        item.addEventListener('click', (e) => {
+          if (e.target.closest('.mute-btn')) {
+            line.muted = !line.muted;
+            if (line.muted) line.solo = false;
+            restartIfPlaying();
+            updateUI();
+            drawCanvas();
+            return;
+          }
+          if (e.target.closest('.solo-btn')) {
+            line.solo = !line.solo;
+            if (line.solo) line.muted = false;
+            restartIfPlaying();
+            updateUI();
+            drawCanvas();
+            return;
+          }
+          state.selectedLineId = line.id;
+          updateUI();
+          drawCanvas();
+        });
+
+        linesListEl.appendChild(item);
+      });
+
+      // Update Inspector
+      const sel = getSelectedLine();
+      if (sel) {
+        inspectorTitle.textContent = sel.name;
+        inspectorColorDot.style.backgroundColor = sel.color.hex;
+        inspectorColorDot.style.boxShadow = `0 0 10px ${sel.color.hex}`;
+        inspectorNodeCount.textContent = `${sel.points.length} pts`;
+
+        // Waveforms
+        document.querySelectorAll('.wave-btn').forEach(btn => {
+          const active = btn.dataset.wave === sel.waveform;
+          btn.className = `wave-btn flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs font-medium transition ${
+            active
+              ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200 shadow-inner'
+              : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+          }`;
+        });
+
+        // Interpolation
+        const isExp = sel.interpolation === 'exponential';
+        btnInterpExp.className = `py-1.5 px-3 rounded-xl border text-xs font-medium transition ${
+          isExp
+            ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+            : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-slate-200'
+        }`;
+        btnInterpLin.className = `py-1.5 px-3 rounded-xl border text-xs font-medium transition ${
+          !isExp
+            ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+            : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-slate-200'
+        }`;
+
+        // Volume
+        lineVolumeSlider.value = sel.volume;
+        lineVolumeVal.textContent = Math.round(sel.volume * 100) + '%';
+      }
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const msg = document.getElementById('toast-msg');
+      msg.textContent = message;
+      toast.classList.remove('opacity-0');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => {
+        toast.classList.add('opacity-0');
+      }, 2800);
+    }
+
+    // --- Canvas Sizing & Rendering ---
+    function resizeCanvases() {
+      const dpr = window.devicePixelRatio || 1;
+
+      // Main frequency canvas
+      const rect = canvasWrapper.getBoundingClientRect();
+      freqCanvas.width = rect.width * dpr;
+      freqCanvas.height = rect.height * dpr;
+      freqCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Oscilloscope canvas
+      const sRect = scopeCanvas.parentElement.getBoundingClientRect();
+      scopeCanvas.width = sRect.width * dpr;
+      scopeCanvas.height = sRect.height * dpr;
+      scopeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      drawCanvas();
+      drawIdleScope();
+    }
+
+    function drawCanvas() {
+      const rect = canvasWrapper.getBoundingClientRect();
+      const width = rect.width;
+      const height = rect.height;
+      const plotW = width - PADDING.left - PADDING.right;
+      const plotH = height - PADDING.top - PADDING.bottom;
+
+      // Clear background
+      freqCtx.fillStyle = '#0b1120';
+      freqCtx.fillRect(0, 0, width, height);
+
+      // Subtle plot area gradient
+      const bgGrad = freqCtx.createLinearGradient(0, PADDING.top, 0, height - PADDING.bottom);
+      bgGrad.addColorStop(0, 'rgba(30, 41, 59, 0.35)');
+      bgGrad.addColorStop(1, 'rgba(15, 23, 42, 0.15)');
+      freqCtx.fillStyle = bgGrad;
+      freqCtx.fillRect(PADDING.left, PADDING.top, plotW, plotH);
+
+      // Horizontal Frequency Grid Lines (Logarithmic Musical Reference)
+      const gridFreqs = [65.41, 110, 130.81, 220, 261.63, 440, 523.25, 880, 1046.5, 1760, 2093, 3520];
+      freqCtx.textAlign = 'right';
+      freqCtx.textBaseline = 'middle';
+      freqCtx.font = '10px "JetBrains Mono", monospace';
+
+      gridFreqs.forEach(f => {
+        if (f < MIN_FREQ || f > MAX_FREQ) return;
+        const y = freqToY(f, height);
+        const isA440 = Math.abs(f - 440) < 1;
+
+        freqCtx.beginPath();
+        freqCtx.moveTo(PADDING.left, y);
+        freqCtx.lineTo(width - PADDING.right, y);
+        freqCtx.strokeStyle = isA440 ? 'rgba(56, 189, 248, 0.28)' : 'rgba(51, 65, 85, 0.35)';
+        freqCtx.lineWidth = isA440 ? 1.2 : 1;
+        freqCtx.stroke();
+
+        // Label
+        freqCtx.fillStyle = isA440 ? '#38bdf8' : '#64748b';
+        const label = f >= 1000 ? `${(f / 1000).toFixed(1)}k` : `${Math.round(f)}`;
+        freqCtx.fillText(label, PADDING.left - 8, y);
+      });
+
+      // Vertical Time Grid Lines
+      const step = state.duration <= 3 ? 0.25 : state.duration <= 8 ? 0.5 : 1.0;
+      freqCtx.textAlign = 'center';
+      freqCtx.textBaseline = 'top';
+
+      for (let t = 0; t <= state.duration + 0.001; t += step) {
+        const x = timeToX(t, width);
+        const isMajor = Math.abs(t - Math.round(t)) < 0.01;
+
+        freqCtx.beginPath();
+        freqCtx.moveTo(x, PADDING.top);
+        freqCtx.lineTo(x, height - PADDING.bottom);
+        freqCtx.strokeStyle = isMajor ? 'rgba(71, 85, 105, 0.45)' : 'rgba(51, 65, 85, 0.22)';
+        freqCtx.lineWidth = 1;
+        freqCtx.stroke();
+
+        if (isMajor || step >= 0.5) {
+          freqCtx.fillStyle = isMajor ? '#94a3b8' : '#475569';
+          freqCtx.fillText(`${t.toFixed(1)}s`, x, height - PADDING.bottom + 8);
+        }
+      }
+
+      // Outer border of plot area
+      freqCtx.strokeStyle = 'rgba(71, 85, 105, 0.5)';
+      freqCtx.lineWidth = 1;
+      freqCtx.strokeRect(PADDING.left, PADDING.top, plotW, plotH);
+
+      // Determine if any line is soloed
+      const anySolo = state.lines.some(l => l.solo);
+
+      // Draw each Frequency Line (unselected first, selected last so it's on top)
+      const orderedLines = [...state.lines].sort((a, b) =>
+        a.id === state.selectedLineId ? 1 : b.id === state.selectedLineId ? -1 : 0
+      );
+
+      orderedLines.forEach(line => {
+        if (!line.points.length) return;
+        const isSelected = line.id === state.selectedLineId;
+        const isAudible = anySolo ? line.solo : !line.muted;
+        const alpha = isAudible ? (isSelected ? 1.0 : 0.65) : 0.2;
+
+        freqCtx.save();
+        freqCtx.globalAlpha = alpha;
+
+        // Draw Curve Path
+        freqCtx.beginPath();
+        const pts = line.points;
+        const firstX = timeToX(pts[0].time, width);
+        const firstY = freqToY(pts[0].freq, height);
+        freqCtx.moveTo(firstX, firstY);
+
+        for (let i = 0; i < pts.length - 1; i++) {
+          const p0 = pts[i];
+          const p1 = pts[i + 1];
+          const x0 = timeToX(p0.time, width);
+          const y0 = freqToY(p0.freq, height);
+          const x1 = timeToX(p1.time, width);
+          const y1 = freqToY(p1.freq, height);
+
+          if (line.interpolation === 'exponential') {
+            // In log-frequency Y space, exponential frequency ramp is a straight line!
+            // Using subtle smooth cubic curve gives visual elegance while tracking closely
+            const midX = (x0 + x1) / 2;
+            freqCtx.bezierCurveTo(midX, y0, midX, y1, x1, y1);
+          } else {
+            // Linear frequency sweep in Hz curves slightly in log-Y space
+            const steps = 16;
+            for (let s = 1; s <= steps; s++) {
+              const frac = s / steps;
+              const interpFreq = p0.freq + (p1.freq - p0.freq) * frac;
+              const interpTime = p0.time + (p1.time - p0.time) * frac;
+              freqCtx.lineTo(timeToX(interpTime, width), freqToY(interpFreq, height));
+            }
+          }
+        }
+
+        // Glow effect for selected or hovered line
+        if (isSelected || state.hoveredLineId === line.id) {
+          freqCtx.shadowColor = line.color.hex;
+          freqCtx.shadowBlur = isSelected ? 14 : 8;
+        }
+
+        freqCtx.strokeStyle = line.color.hex;
+        freqCtx.lineWidth = isSelected ? 3.5 : 2.2;
+        freqCtx.lineCap = 'round';
+        freqCtx.lineJoin = 'round';
+        freqCtx.stroke();
+
+        // Reset shadow for nodes
+        freqCtx.shadowBlur = 0;
+
+        // Draw Control Nodes
+        pts.forEach((pt, idx) => {
+          const cx = timeToX(pt.time, width);
+          const cy = freqToY(pt.freq, height);
+          const isHovered = state.hoveredPoint && state.hoveredPoint.lineId === line.id && state.hoveredPoint.pointIndex === idx;
+          const isDragging = state.draggingPoint && state.draggingPoint.lineId === line.id && state.draggingPoint.pointIndex === idx;
+
+          const radius = isDragging ? 8.5 : isHovered ? 7.5 : isSelected ? 6 : 4.5;
+
+          // Outer halo when active
+          if (isSelected || isHovered || isDragging) {
+            freqCtx.beginPath();
+            freqCtx.arc(cx, cy, radius + 4, 0, Math.PI * 2);
+            freqCtx.fillStyle = line.color.glow;
+            freqCtx.fill();
+          }
+
+          // Node Circle
+          freqCtx.beginPath();
+          freqCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+          freqCtx.fillStyle = isDragging || isHovered ? '#ffffff' : '#0f172a';
+          freqCtx.fill();
+          freqCtx.lineWidth = 2.5;
+          freqCtx.strokeStyle = line.color.hex;
+          freqCtx.stroke();
+        });
+
+        freqCtx.restore();
+      });
+
+      // Draw Playhead Line
+      if (state.playheadTime > 0 || state.isPlaying) {
+        const px = timeToX(state.playheadTime, width);
+        freqCtx.save();
+        freqCtx.beginPath();
+        freqCtx.moveTo(px, PADDING.top);
+        freqCtx.lineTo(px, height - PADDING.bottom);
+        freqCtx.strokeStyle = '#34d399';
+        freqCtx.lineWidth = 2;
+        freqCtx.shadowColor = '#34d399';
+        freqCtx.shadowBlur = 10;
+        freqCtx.stroke();
+
+        // Playhead top triangle
+        freqCtx.fillStyle = '#34d399';
+        freqCtx.beginPath();
+        freqCtx.moveTo(px - 6, PADDING.top);
+        freqCtx.lineTo(px + 6, PADDING.top);
+        freqCtx.lineTo(px, PADDING.top + 8);
+        freqCtx.closePath();
+        freqCtx.fill();
+        freqCtx.restore();
+      }
+    }
+
+    // --- Canvas Hit-Testing & Pointer Interaction ---
+    function getPointerPos(e) {
+      const rect = freqCanvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: clientX - rect.left,
+        y: clientY - rect.top,
+        width: rect.width,
+        height: rect.height
+      };
+    }
+
+    function findNodeAt(x, y, width, height) {
+      const hitRadius = 14;
+      // Check selected line first so its nodes have priority
+      const ordered = [...state.lines].sort((a, b) =>
+        a.id === state.selectedLineId ? -1 : b.id === state.selectedLineId ? 1 : 0
+      );
+
+      for (const line of ordered) {
+        for (let i = 0; i < line.points.length; i++) {
+          const px = timeToX(line.points[i].time, width);
+          const py = freqToY(line.points[i].freq, height);
+          const dist = Math.hypot(x - px, y - py);
+          if (dist <= hitRadius) {
+            return { lineId: line.id, pointIndex: i };
+          }
+        }
+      }
+      return null;
+    }
+
+    function distToSegment(px, py, x1, y1, x2, y2) {
+      const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+      if (l2 === 0) return Math.hypot(px - x1, py - y1);
+      let t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
+    }
+
+    function findLineSegmentAt(x, y, width, height) {
+      const threshold = 10;
+      const ordered = [...state.lines].sort((a, b) =>
+        a.id === state.selectedLineId ? -1 : b.id === state.selectedLineId ? 1 : 0
+      );
+
+      for (const line of ordered) {
+        for (let i = 0; i < line.points.length - 1; i++) {
+          const x1 = timeToX(line.points[i].time, width);
+          const y1 = freqToY(line.points[i].freq, height);
+          const x2 = timeToX(line.points[i + 1].time, width);
+          const y2 = freqToY(line.points[i + 1].freq, height);
+          if (distToSegment(x, y, x1, y1, x2, y2) <= threshold) {
+            return line;
+          }
+        }
+      }
+      return null;
+    }
+
+    function updateTooltip(x, y, width, height, pt) {
+      if (!pt) {
+        tooltipEl.classList.add('hidden');
+        return;
+      }
+      const note = freqToNoteName(pt.freq);
+      tooltipFreqEl.textContent = `${pt.freq.toFixed(1)} Hz (${note})`;
+      tooltipTimeEl.textContent = `Time: ${pt.time.toFixed(2)}s`;
+
+      tooltipEl.classList.remove('hidden');
+      const tipX = Math.min(width - 135, Math.max(10, x + 14));
+      const tipY = Math.max(10, y - 48);
+      tooltipEl.style.left = tipX + 'px';
+      tooltipEl.style.top = tipY + 'px';
+    }
+
+    function handlePointerDown(e) {
+      if (e.button === 2) return; // Right click handled separately
+      const { x, y, width, height } = getPointerPos(e);
+
+      // 1. Check if clicking an existing control node
+      const hitNode = findNodeAt(x, y, width, height);
+      if (hitNode) {
+        state.selectedLineId = hitNode.lineId;
+        state.draggingPoint = hitNode;
+        const line = getSelectedLine();
+        updateTooltip(x, y, width, height, line.points[hitNode.pointIndex]);
+        updateUI();
+        drawCanvas();
+        return;
+      }
+
+      // 2. Check if clicking near an existing line segment -> select line & add a new node!
+      const hitLine = findLineSegmentAt(x, y, width, height);
+      if (hitLine) {
+        state.selectedLineId = hitLine.id;
+        const newTime = xToTime(x, width);
+        const newFreq = yToFreq(y, height);
+
+        hitLine.points.push({ time: newTime, freq: newFreq });
+        hitLine.points.sort((a, b) => a.time - b.time);
+
+        const newIdx = hitLine.points.findIndex(p => p.time === newTime && p.freq === newFreq);
+        state.draggingPoint = { lineId: hitLine.id, pointIndex: newIdx };
+
+        updateTooltip(x, y, width, height, hitLine.points[newIdx]);
+        updateUI();
+        drawCanvas();
+        return;
+      }
+    }
+
+    function handlePointerMove(e) {
+      const { x, y, width, height } = getPointerPos(e);
+
+      if (state.draggingPoint) {
+        if (e.cancelable) e.preventDefault();
+        const line = state.lines.find(l => l.id === state.draggingPoint.lineId);
+        if (!line) return;
+
+        const idx = state.draggingPoint.pointIndex;
+        let newTime = xToTime(x, width);
+        const newFreq = yToFreq(y, height);
+
+        // Constrain horizontal movement between neighboring nodes so ordering stays clean
+        const minGap = 0.02;
+        const minT = idx > 0 ? line.points[idx - 1].time + minGap : 0;
+        const maxT = idx < line.points.length - 1 ? line.points[idx + 1].time - minGap : state.duration;
+        newTime = Math.max(minT, Math.min(maxT, newTime));
+
+        line.points[idx].time = newTime;
+        line.points[idx].freq = newFreq;
+
+        updateTooltip(x, y, width, height, line.points[idx]);
+        drawCanvas();
+        return;
+      }
+
+      // Hover feedback
+      const hoverNode = findNodeAt(x, y, width, height);
+      state.hoveredPoint = hoverNode;
+      if (hoverNode) {
+        freqCanvas.style.cursor = 'grab';
+        const line = state.lines.find(l => l.id === hoverNode.lineId);
+        updateTooltip(x, y, width, height, line.points[hoverNode.pointIndex]);
+        state.hoveredLineId = hoverNode.lineId;
+      } else {
+        const hoverLine = findLineSegmentAt(x, y, width, height);
+        state.hoveredLineId = hoverLine ? hoverLine.id : null;
+        freqCanvas.style.cursor = hoverLine ? 'pointer' : 'crosshair';
+        updateTooltip(null);
+      }
+      drawCanvas();
+    }
+
+    function handlePointerUp() {
+      if (state.draggingPoint) {
+        state.draggingPoint = null;
+        tooltipEl.classList.add('hidden');
+        restartIfPlaying();
+        drawCanvas();
+      }
+    }
+
+    function deleteNodeAt(x, y, width, height) {
+      const hitNode = findNodeAt(x, y, width, height);
+      if (!hitNode) return;
+      const line = state.lines.find(l => l.id === hitNode.lineId);
+      if (!line) return;
+
+      if (line.points.length <= 2) {
+        showToast('A frequency line needs at least 2 points.');
+        return;
+      }
+      line.points.splice(hitNode.pointIndex, 1);
+      state.hoveredPoint = null;
+      tooltipEl.classList.add('hidden');
+      restartIfPlaying();
+      updateUI();
+      drawCanvas();
+    }
+
+    // Mouse & Touch Listeners
+    freqCanvas.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('mousemove', handlePointerMove);
+    window.addEventListener('mouseup', handlePointerUp);
+
+    freqCanvas.addEventListener('touchstart', handlePointerDown, { passive: false });
+    window.addEventListener('touchmove', handlePointerMove, { passive: false });
+    window.addEventListener('touchend', handlePointerUp);
+
+    freqCanvas.addEventListener('dblclick', (e) => {
+      const { x, y, width, height } = getPointerPos(e);
+      deleteNodeAt(x, y, width, height);
+    });
+
+    freqCanvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const { x, y, width, height } = getPointerPos(e);
+      deleteNodeAt(x, y, width, height);
+    });
+
+    // --- Web Audio API Synthesis Engine ---
+    function initAudioContext() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 1024;
+        masterGainNode = audioCtx.createGain();
+        masterGainNode.gain.value = state.masterVolume;
+        masterGainNode.connect(analyser);
+        analyser.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    /**
+     * Schedules all audible frequency lines onto the provided BaseAudioContext
+     * (works identically for both real-time AudioContext and OfflineAudioContext).
+     */
+    function scheduleAudioGraph(ctx, destinationNode, startTimeOffset = 0) {
+      const scheduledNodes = [];
+      const anySolo = state.lines.some(l => l.solo);
+      const dur = state.duration;
+
+      state.lines.forEach(line => {
+        const isAudible = anySolo ? line.solo : !line.muted;
+        if (!isAudible || line.points.length === 0) return;
+
+        const osc = ctx.createOscillator();
+        const lineGain = ctx.createGain();
+
+        osc.type = line.waveform;
+
+        // Sort points chronologically
+        const pts = [...line.points].sort((a, b) => a.time - b.time);
+
+        // Set initial frequency
+        const firstFreq = Math.max(20, pts[0].freq);
+        osc.frequency.setValueAtTime(firstFreq, startTimeOffset);
+
+        // Hold initial frequency until first point if first point > 0
+        if (pts[0].time > 0) {
+          osc.frequency.setValueAtTime(firstFreq, startTimeOffset + pts[0].time);
+        }
+
+        // Schedule frequency automation ramps between nodes
+        for (let i = 1; i < pts.length; i++) {
+          const targetTime = startTimeOffset + pts[i].time;
+          const targetFreq = Math.max(20, pts[i].freq);
+
+          if (line.interpolation === 'exponential') {
+            osc.frequency.exponentialRampToValueAtTime(targetFreq, targetTime);
+          } else {
+            osc.frequency.linearRampToValueAtTime(targetFreq, targetTime);
+          }
+        }
+
+        // Smooth anti-click gain envelope
+        const peakGain = line.volume * 0.45; // Headroom for multiple lines
+        const fadeTime = Math.min(0.025, dur * 0.05);
+
+        lineGain.gain.setValueAtTime(0.0001, startTimeOffset);
+        lineGain.gain.linearRampToValueAtTime(Math.max(0.0001, peakGain), startTimeOffset + fadeTime);
+        lineGain.gain.setValueAtTime(Math.max(0.0001, peakGain), Math.max(startTimeOffset + fadeTime, startTimeOffset + dur - fadeTime));
+        lineGain.gain.linearRampToValueAtTime(0.0001, startTimeOffset + dur);
+
+        osc.connect(lineGain);
+        lineGain.connect(destinationNode);
+
+        osc.start(startTimeOffset);
+        osc.stop(startTimeOffset + dur + 0.02);
+
+        scheduledNodes.push({ osc, lineGain });
+      });
+
+      return scheduledNodes;
+    }
+
+    function playAudio() {
+      initAudioContext();
+      stopAudio(false);
+
+      state.isPlaying = true;
+      playbackStartTime = audioCtx.currentTime;
+      activeNodes = scheduleAudioGraph(audioCtx, masterGainNode, playbackStartTime);
+
+      // Update Play Button UI
+      textPlay.textContent = 'Playing';
+      btnPlay.classList.remove('bg-emerald-500', 'hover:bg-emerald-400');
+      btnPlay.classList.add('bg-amber-400', 'hover:bg-amber-300');
+      audioStatusEl.textContent = 'Synthesizing...';
+      audioStatusEl.classList.replace('text-slate-400', 'text-emerald-400');
+
+      startAnimationLoop();
+    }
+
+    function stopAudio(resetPlayhead = true) {
+      state.isPlaying = false;
+      activeNodes.forEach(({ osc, lineGain }) => {
+        try {
+          lineGain.gain.cancelScheduledValues(audioCtx.currentTime);
+          lineGain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+          osc.stop();
+          osc.disconnect();
+        } catch (e) {}
+      });
+      activeNodes = [];
+
+      if (animFrameId) {
+        cancelAnimationFrame(animFrameId);
+        animFrameId = null;
+      }
+
+      if (resetPlayhead) {
+        state.playheadTime = 0;
+        timeDisplayEl.textContent = '0.00s';
+      }
+
+      textPlay.textContent = 'Play';
+      btnPlay.classList.remove('bg-amber-400', 'hover:bg-amber-300');
+      btnPlay.classList.add('bg-emerald-500', 'hover:bg-emerald-400');
+      audioStatusEl.textContent = 'Ready';
+      audioStatusEl.classList.replace('text-emerald-400', 'text-slate-400');
+
+      drawCanvas();
+      drawIdleScope();
+    }
+
+    function restartIfPlaying() {
+      if (state.isPlaying) {
+        playAudio();
+      }
+    }
+
+    function startAnimationLoop() {
+      function tick() {
+        if (!state.isPlaying) return;
+
+        const elapsed = audioCtx.currentTime - playbackStartTime;
+        if (elapsed >= state.duration) {
+          if (state.isLooping) {
+            playAudio();
+            return;
+          } else {
+            stopAudio(true);
+            return;
+          }
+        }
+
+        state.playheadTime = elapsed;
+        timeDisplayEl.textContent = elapsed.toFixed(2) + 's';
+
+        drawCanvas();
+        drawLiveScope();
+
+        animFrameId = requestAnimationFrame(tick);
+      }
+      animFrameId = requestAnimationFrame(tick);
+    }
+
+    // --- Oscilloscope Rendering ---
+    function drawIdleScope() {
+      const rect = scopeCanvas.parentElement.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+      scopeCtx.fillStyle = '#090d16';
+      scopeCtx.fillRect(0, 0, w, h);
+
+      scopeCtx.beginPath();
+      scopeCtx.moveTo(0, h / 2);
+      scopeCtx.lineTo(w, h / 2);
+      scopeCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+      scopeCtx.lineWidth = 1.5;
+      scopeCtx.stroke();
+    }
+
+    function drawLiveScope() {
+      if (!analyser) return;
+      const rect = scopeCanvas.parentElement.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+
+      const bufferLength = analyser.frequencyBinCount;
+      const dataArray = new Uint8Array(bufferLength);
+      analyser.getByteTimeDomainData(dataArray);
+
+      scopeCtx.fillStyle = '#090d16';
+      scopeCtx.fillRect(0, 0, w, h);
+
+      scopeCtx.lineWidth = 2;
+      scopeCtx.strokeStyle = '#22d3ee';
+      scopeCtx.shadowColor = '#22d3ee';
+      scopeCtx.shadowBlur = 6;
+
+      scopeCtx.beginPath();
+      const sliceWidth = w / bufferLength;
+      let x = 0;
+
+      for (let i = 0; i < bufferLength; i++) {
+        const v = dataArray[i] / 128.0;
+        const y = (v * h) / 2;
+        if (i === 0) scopeCtx.moveTo(x, y);
+        else scopeCtx.lineTo(x, y);
+        x += sliceWidth;
+      }
+
+      scopeCtx.lineTo(w, h / 2);
+      scopeCtx.stroke();
+      scopeCtx.shadowBlur = 0;
+    }
+
+    // --- Offline WAV Rendering & Export ---
+    async function exportWavFile() {
+      const sampleRate = 44100;
+      const totalSamples = Math.ceil(state.duration * sampleRate);
+      const offlineCtx = new OfflineAudioContext(2, totalSamples, sampleRate);
+
+      const offlineMaster = offlineCtx.createGain();
+      offlineMaster.gain.value = state.masterVolume;
+      offlineMaster.connect(offlineCtx.destination);
+
+      scheduleAudioGraph(offlineCtx, offlineMaster, 0);
+
+      showToast('Rendering WAV audio...');
+      const renderedBuffer = await offlineCtx.startRendering();
+      const wavBlob = audioBufferToWav(renderedBuffer);
+
+      const url = URL.createObjectURL(wavBlob);
+      const a = document.createElement('a');
+      a.style.display = 'none';
+      a.href = url;
+      a.download = `freqflow-sound-${Date.now().toString().slice(-4)}.wav`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 100);
+
+      showToast('Downloaded frequency WAV file!');
+    }
+
+    /**
+     * Converts an AudioBuffer into a standard 16-bit PCM WAV Blob.
+     */
+    function audioBufferToWav(buffer) {
+      const numChannels = buffer.numberOfChannels;
+      const sampleRate = buffer.sampleRate;
+      const format = 1; // PCM
+      const bitDepth = 16;
+
+      const bytesPerSample = bitDepth / 8;
+      const blockAlign = numChannels * bytesPerSample;
+      const dataLength = buffer.length * blockAlign;
+      const bufferLength = 44 + dataLength;
+
+      const arrayBuffer = new ArrayBuffer(bufferLength);
+      const view = new DataView(arrayBuffer);
+
+      function writeString(offset, str) {
+        for (let i = 0; i < str.length; i++) {
+          view.setUint8(offset + i, str.charCodeAt(i));
+        }
+      }
+
+      writeString(0, 'RIFF');
+      view.setUint32(4, 36 + dataLength, true);
+      writeString(8, 'WAVE');
+      writeString(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, format, true);
+      view.setUint16(22, numChannels, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * blockAlign, true);
+      view.setUint16(32, blockAlign, true);
+      view.setUint16(34, bitDepth, true);
+      writeString(36, 'data');
+      view.setUint32(40, dataLength, true);
+
+      const channels = [];
+      for (let i = 0; i < numChannels; i++) {
+        channels.push(buffer.getChannelData(i));
+      }
+
+      let offset = 44;
+      for (let i = 0; i < buffer.length; i++) {
+        for (let ch = 0; ch < numChannels; ch++) {
+          let sample = channels[ch][i];
+          sample = Math.max(-1, Math.min(1, sample));
+          view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
+          offset += 2;
+        }
+      }
+
+      return new Blob([arrayBuffer], { type: 'audio/wav' });
+    }
+
+    // --- Toolbar & Inspector Event Bindings ---
+    btnPlay.addEventListener('click', () => {
+      if (state.isPlaying) {
+        stopAudio(false);
+      } else {
+        playAudio();
+      }
+    });
+
+    btnStop.addEventListener('click', () => stopAudio(true));
+
+    btnLoop.addEventListener('click', () => {
+      state.isLooping = !state.isLooping;
+      if (state.isLooping) {
+        btnLoop.classList.add('bg-cyan-500/20', 'text-cyan-300', 'border-cyan-500/40');
+        btnLoop.classList.remove('bg-slate-800', 'text-slate-300', 'border-transparent');
+      } else {
+        btnLoop.classList.remove('bg-cyan-500/20', 'text-cyan-300', 'border-cyan-500/40');
+        btnLoop.classList.add('bg-slate-800', 'text-slate-300', 'border-transparent');
+      }
+    });
+
+    inputDuration.addEventListener('change', () => {
+      let newDur = parseFloat(inputDuration.value);
+      if (isNaN(newDur) || newDur < 1) newDur = 1;
+      if (newDur > 15) newDur = 15;
+      inputDuration.value = newDur.toFixed(1);
+
+      const ratio = newDur / state.duration;
+      state.duration = newDur;
+
+      // Scale existing point times proportionally to fit new duration
+      state.lines.forEach(line => {
+        line.points.forEach(pt => {
+          pt.time = Math.min(newDur, pt.time * ratio);
+        });
+      });
+
+      restartIfPlaying();
+      updateUI();
+      drawCanvas();
+    });
+
+    masterVolumeSlider.addEventListener('input', (e) => {
+      state.masterVolume = parseFloat(e.target.value);
+      if (masterGainNode && audioCtx) {
+        masterGainNode.gain.setTargetAtTime(state.masterVolume, audioCtx.currentTime, 0.015);
+      }
+    });
+
+    btnAddLine.addEventListener('click', () => {
+      createLine();
+      restartIfPlaying();
+      showToast('Added new frequency line');
+    });
+
+    btnRemoveLine.addEventListener('click', removeSelectedLine);
+    btnDownloadWav.addEventListener('click', exportWavFile);
+
+    btnClearAll.addEventListener('click', () => {
+      loadPreset('harmony');
+      showToast('Reset to default harmony');
+    });
+
+    // Waveform selector buttons
+    document.querySelectorAll('.wave-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sel = getSelectedLine();
+        if (!sel) return;
+        sel.waveform = btn.dataset.wave;
+        restartIfPlaying();
+        updateUI();
+      });
+    });
+
+    // Interpolation buttons
+    btnInterpExp.addEventListener('click', () => {
+      const sel = getSelectedLine();
+      if (!sel) return;
+      sel.interpolation = 'exponential';
+      restartIfPlaying();
+      updateUI();
+      drawCanvas();
+    });
+
+    btnInterpLin.addEventListener('click', () => {
+      const sel = getSelectedLine();
+      if (!sel) return;
+      sel.interpolation = 'linear';
+      restartIfPlaying();
+      updateUI();
+      drawCanvas();
+    });
+
+    // Line volume slider
+    lineVolumeSlider.addEventListener('input', (e) => {
+      const sel = getSelectedLine();
+      if (!sel) return;
+      sel.volume = parseFloat(e.target.value);
+      lineVolumeVal.textContent = Math.round(sel.volume * 100) + '%';
+      restartIfPlaying();
+    });
+
+    // Octave shifts
+    btnOctaveUp.addEventListener('click', () => {
+      const sel = getSelectedLine();
+      if (!sel) return;
+      sel.points.forEach(p => {
+        p.freq = Math.min(MAX_FREQ, p.freq * 2);
+      });
+      restartIfPlaying();
+      drawCanvas();
+    });
+
+    btnOctaveDown.addEventListener('click', () => {
+      const sel = getSelectedLine();
+      if (!sel) return;
+      sel.points.forEach(p => {
+        p.freq = Math.max(MIN_FREQ, p.freq / 2);
+      });
+      restartIfPlaying();
+      drawCanvas();
+    });
+
+    // Preset buttons
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        loadPreset(btn.dataset.preset);
+        playAudio();
+      });
+    });
+
+    // Keyboard shortcuts (Spacebar to Play/Stop, Delete/Backspace to remove line)
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        state.isPlaying ? stopAudio(true) : playAudio();
+      }
+    });
+
+    // --- Initialization ---
+    window.addEventListener('resize', resizeCanvases);
+    window.addEventListener('load', () => {
+      loadPreset('harmony');
+      resizeCanvases();
+    });
+  </script>
+</body>
+</html>
